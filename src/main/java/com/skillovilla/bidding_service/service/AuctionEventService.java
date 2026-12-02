@@ -23,11 +23,14 @@ public class AuctionEventService {
 
     @Transactional
     public AuctionEvent createEvent(CreateEventRequest request, Long creatorId) {
+        if (request == null) throw new IllegalArgumentException("Event request must not be null");
+
         if (creatorId == null || creatorId <= 0) throw new IllegalArgumentException("Creator ID must be a positive number");
 
-        if (request.closingTime() == null || !request.closingTime().isAfter(LocalDateTime.now(clock))) throw new IllegalArgumentException("Closing time must be in the future");
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (request.closingTime() == null || !request.closingTime().isAfter(now)) throw new IllegalArgumentException("Closing time must be in the future");
 
-        AuctionEvent event = new AuctionEvent(request.title(), request.description(), request.type(), creatorId, request.closingTime());
+        AuctionEvent event = new AuctionEvent(request.title(), request.description(), request.type(), creatorId, request.closingTime(), now);
         return eventRepository.save(event);
     }
 

@@ -30,6 +30,8 @@ public class BidService {
     @Transactional
     public Bid placeOrUpdateBid(Long eventId, Long bidderId, PlaceBidRequest request) {
 
+        if (eventId == null || eventId <= 0) throw new IllegalArgumentException("Event ID must be a positive number");
+
         if (bidderId == null || bidderId <= 0) throw new IllegalArgumentException("Bidder ID must be a positive number");
 
         if (request == null || request.amount() == null || request.amount() <= 0) throw new IllegalArgumentException("Bid amount must be greater than zero");

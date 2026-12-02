@@ -1,4 +1,5 @@
 package com.skillovilla.bidding_service.service;
+import com.skillovilla.bidding_service.dto.CreateEventRequest;
 import com.skillovilla.bidding_service.dto.EventViewResponse;
 import com.skillovilla.bidding_service.dto.PlaceBidRequest;
 import com.skillovilla.bidding_service.entity.AuctionEvent;
@@ -243,6 +244,58 @@ class BiddingTests {
         assertTrue(response.closed());
         assertEquals(2L, response.winnerBidderId());
         assertEquals(9000L, response.winningAmount());
+    }
+
+    @Test
+    void openAuctionWithMultipleBidsFromSameBidderShouldReturnLatestMyBid() {
+        AuctionEvent event = createEvent(EventType.OPEN_AUCTION, NOW.plusHours(2));
+        Bid earlierBid = new Bid(event, 2L, 4500L, NOW.minusHours(2));
+        Bid latestBid = new Bid(event, 2L, 5800L, NOW.minusHours(1));
+        Bid higherOtherBid = new Bid(event, 3L, 6200L, NOW.minusMinutes(30));
+        when(eventRepository.findById(2L)).thenReturn(Optional.of(event));
+        when(bidRepository.findByEvent_Id(2L)).thenReturn(List.of(earlierBid, latestBid, higherOtherBid));
+
+        EventViewResponse response = eventViewService.viewEvent(2L, 2L);
+
+        assertFalse(response.closed());
+        assertNotNull(response.myBid());
+        assertEquals(5800L, response.myBid().amount());
+        assertEquals(3L, response.currentHighestBidderId());
+        assertEquals(6200L, response.currentHighestAmount());
+        verify(bidRepository, never()).findByEvent_IdAndBidderId(any(), any());
+    }
+
+    @Test
+    void openAuctionShouldBreakCurrentHighestTieUsingEarlierSubmissionTime() {
+        AuctionEvent event = createEvent(EventType.OPEN_AUCTION, NOW.plusHours(2));
+        Bid earlyBid = new Bid(event, 2L, 7500L, NOW.minusHours(2));
+        Bid lateBid = new Bid(event, 3L, 7500L, NOW.minusHours(1));
+        when(eventRepository.findById(2L)).thenReturn(Optional.of(event));
+        when(bidRepository.findByEvent_Id(2L)).thenReturn(List.of(lateBid, earlyBid));
+
+        EventViewResponse response = eventViewService.viewEvent(2L, 4L);
+
+        assertFalse(response.closed());
+        assertEquals(2L, response.currentHighestBidderId());
+        assertEquals(7500L, response.currentHighestAmount());
+    }
+
+    @Test
+    void createEventShouldUseInjectedClockForCreatedAt() {
+        AuctionEventService eventService = new AuctionEventService(eventRepository, CLOCK);
+        when(eventRepository.save(any(AuctionEvent.class))).thenAnswer(call -> call.getArgument(0));
+
+        CreateEventRequest request = new CreateEventRequest("Laptop", "Dev laptops", EventType.SEALED_TENDER, NOW.plusDays(1));
+        AuctionEvent created = eventService.createEvent(request, 1L);
+
+        assertEquals(NOW, created.getCreatedAt());
+    }
+
+    @Test
+    void placeBidShouldRejectInvalidEventId() {
+        assertThrows(IllegalArgumentException.class, () -> bidService.placeOrUpdateBid(null, 2L, new PlaceBidRequest(5000L)));
+        assertThrows(IllegalArgumentException.class, () -> bidService.placeOrUpdateBid(0L, 2L, new PlaceBidRequest(5000L)));
+        verify(eventRepository, never()).findById(any());
     }
 
     private AuctionEvent createEvent(EventType type, LocalDateTime closingTime) {

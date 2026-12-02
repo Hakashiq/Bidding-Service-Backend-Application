@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class EventViewService {
@@ -30,6 +31,8 @@ public class EventViewService {
 
     @Transactional(readOnly = true)
     public EventViewResponse viewEvent(Long eventId, Long requesterId) {
+
+        if (eventId == null || eventId <= 0) throw new IllegalArgumentException("Event ID must be a positive number");
 
         AuctionEvent event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found"));
 
@@ -50,17 +53,30 @@ public class EventViewService {
         if (event.getType() == EventType.OPEN_AUCTION || closed) visibleBids = allBids.stream().map(this::toVisibleBid).toList();
 
         if (!closed && requesterId != null) {
-            if (event.getType() == EventType.SEALED_TENDER && requesterId.equals(event.getCreatorId())) myBid = null;
-            else {
-                myBid = bidRepository
-                        .findByEvent_IdAndBidderId(eventId, requesterId)
+            if (event.getType() == EventType.SEALED_TENDER) {
+                if (!requesterId.equals(event.getCreatorId())) {
+                    myBid = bidRepository
+                            .findByEvent_IdAndBidderId(eventId, requesterId)
+                            .map(this::toVisibleBid)
+                            .orElse(null);
+                }
+            } else {
+                myBid = allBids.stream()
+                        .filter(bid -> requesterId.equals(bid.getBidderId()))
+                        .max(Comparator.comparing(Bid::getSubmittedAt)
+                                .thenComparing(Bid::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
                         .map(this::toVisibleBid)
                         .orElse(null);
             }
         }
 
+        Comparator<Bid> openAuctionHighestComparator = Comparator.comparingLong(Bid::getAmount)
+                .reversed()
+                .thenComparing(Bid::getSubmittedAt)
+                .thenComparing(Bid::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+
         if (!closed && event.getType() == EventType.OPEN_AUCTION) {
-            Bid highestBid = allBids.stream().max(Comparator.comparingLong(Bid::getAmount)).orElse(null);
+            Bid highestBid = allBids.stream().min(openAuctionHighestComparator).orElse(null);
 
             if (highestBid != null) {
                 currentHighestBidderId = highestBid.getBidderId();
@@ -69,13 +85,15 @@ public class EventViewService {
         }
 
         if (closed) {
-            List<Long> bidIds = allBids.stream().map(Bid::getId).toList();
+            List<Long> bidIds = allBids.stream().map(Bid::getId).filter(Objects::nonNull).toList();
 
             visibleHistory = bidIds.isEmpty() ? List.of() : historyRepository.findByBidIdInOrderByChangedAtAsc(bidIds).stream().map(this::toVisibleHistory).toList();
 
             Comparator<Bid> winnerComparator = (event.getType() == EventType.OPEN_AUCTION)
-                    ? Comparator.comparingLong(Bid::getAmount).reversed().thenComparing(Bid::getSubmittedAt)
-                    : Comparator.comparingLong(Bid::getAmount).thenComparing(Bid::getSubmittedAt);
+                    ? openAuctionHighestComparator
+                    : Comparator.comparingLong(Bid::getAmount)
+                            .thenComparing(Bid::getSubmittedAt)
+                            .thenComparing(Bid::getId, Comparator.nullsLast(Comparator.naturalOrder()));
 
             Bid winningBid = allBids.stream().min(winnerComparator).orElse(null);
 

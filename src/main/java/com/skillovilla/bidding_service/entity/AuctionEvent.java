@@ -30,12 +30,15 @@ public class AuctionEvent {
     private LocalDateTime createdAt;
     protected AuctionEvent() {}
     public AuctionEvent(String title, String description, EventType type, Long creatorId, LocalDateTime closingTime) {
+        this(title, description, type, creatorId, closingTime, LocalDateTime.now());
+    }
+    public AuctionEvent(String title, String description, EventType type, Long creatorId, LocalDateTime closingTime, LocalDateTime createdAt) {
         this.title = title;
         this.description = description;
         this.type = type;
         this.creatorId = creatorId;
         this.closingTime = closingTime;
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = createdAt;
     }
     public Long getId() {
         return id;
