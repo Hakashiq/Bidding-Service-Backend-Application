@@ -46,7 +46,7 @@ class BiddingTests {
     @Test
     void openAuctionShouldSaveEachBidSeparately() {
         AuctionEvent event = createEvent(EventType.OPEN_AUCTION, NOW.plusHours(2));
-        when(eventRepository.findById(5L)).thenReturn(Optional.of(event));
+        when(eventRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(event));
         when(bidRepository.findTopByEvent_IdAndBidderIdOrderBySubmittedAtDescIdDesc(5L, 2L)).thenReturn(Optional.empty());
         when(bidRepository.save(any(Bid.class))).thenAnswer(call -> call.getArgument(0));
         Bid result = bidService.placeOrUpdateBid(5L, 2L, new PlaceBidRequest(5000L));
@@ -59,7 +59,7 @@ class BiddingTests {
     void openAuctionShouldRejectLowerBid() {
         AuctionEvent event = createEvent(EventType.OPEN_AUCTION, NOW.plusHours(2));
         Bid previousBid = new Bid(event, 2L, 6000L, NOW.minusMinutes(1));
-        when(eventRepository.findById(5L)).thenReturn(Optional.of(event));
+        when(eventRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(event));
         when(bidRepository.findTopByEvent_IdAndBidderIdOrderBySubmittedAtDescIdDesc(5L, 2L)).thenReturn(Optional.of(previousBid));
         assertThrows(IllegalArgumentException.class, () -> bidService.placeOrUpdateBid(5L, 2L, new PlaceBidRequest(5500L)));
         verify(bidRepository, never()).save(any(Bid.class));
@@ -70,7 +70,7 @@ class BiddingTests {
         LocalDateTime previousTime = NOW.minusMinutes(5);
         AuctionEvent event = createEvent(EventType.SEALED_TENDER, NOW.plusHours(2));
         Bid oldBid = new Bid(event, 2L, 9500L, previousTime);
-        when(eventRepository.findById(3L)).thenReturn(Optional.of(event));
+        when(eventRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(event));
         when(bidRepository.findByEvent_IdAndBidderId(3L, 2L)).thenReturn(Optional.of(oldBid));
         when(bidRepository.save(any(Bid.class))).thenAnswer(call -> call.getArgument(0));
         Bid result = bidService.placeOrUpdateBid(3L, 2L, new PlaceBidRequest(8800L));
@@ -86,7 +86,7 @@ class BiddingTests {
     @Test
     void bidBeforeClosingTimeShouldBeAccepted() {
         AuctionEvent event = createEvent(EventType.OPEN_AUCTION, NOW.plusNanos(1_000_000));
-        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(eventRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(event));
         when(bidRepository.findTopByEvent_IdAndBidderIdOrderBySubmittedAtDescIdDesc(10L, 2L)).thenReturn(Optional.empty());
         when(bidRepository.save(any(Bid.class))).thenAnswer(call -> call.getArgument(0));
         Bid result = bidService.placeOrUpdateBid(10L, 2L, new PlaceBidRequest(5000L));
@@ -97,7 +97,7 @@ class BiddingTests {
     @Test
     void bidAtClosingTimeShouldBeRejected() {
         AuctionEvent event = createEvent(EventType.OPEN_AUCTION, NOW);
-        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(eventRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(event));
         assertThrows(IllegalArgumentException.class, () -> bidService.placeOrUpdateBid(10L, 2L, new PlaceBidRequest(5000L)));
         verify(bidRepository, never()).save(any(Bid.class));
     }
@@ -105,7 +105,7 @@ class BiddingTests {
     @Test
     void creatorCannotBidOnOwnEvent() {
         AuctionEvent event = createEvent(EventType.OPEN_AUCTION, NOW.plusHours(2));
-        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(eventRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(event));
         assertThrows(IllegalArgumentException.class, () -> bidService.placeOrUpdateBid(10L, 1L, new PlaceBidRequest(5000L)));
         verify(bidRepository, never()).save(any(Bid.class));
     }
@@ -295,7 +295,7 @@ class BiddingTests {
     void placeBidShouldRejectInvalidEventId() {
         assertThrows(IllegalArgumentException.class, () -> bidService.placeOrUpdateBid(null, 2L, new PlaceBidRequest(5000L)));
         assertThrows(IllegalArgumentException.class, () -> bidService.placeOrUpdateBid(0L, 2L, new PlaceBidRequest(5000L)));
-        verify(eventRepository, never()).findById(any());
+        verify(eventRepository, never()).findByIdForUpdate(any());
     }
 
     private AuctionEvent createEvent(EventType type, LocalDateTime closingTime) {

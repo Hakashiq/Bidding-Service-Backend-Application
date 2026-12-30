@@ -36,7 +36,8 @@ public class BidService {
 
         if (request == null || request.amount() == null || request.amount() <= 0) throw new IllegalArgumentException("Bid amount must be greater than zero");
 
-        AuctionEvent event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found"));
+        AuctionEvent event = eventRepository.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found"));
 
         if (event.getCreatorId().equals(bidderId)) throw new IllegalArgumentException("Event creator cannot bid on their own event");
 
